@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Campaign {
+  id            Int       @id @default(autoincrement())
+  name          String
+  slug          String    @unique
+  description   String    @db.Text
+  imageUrl      String?   @map("image_url")
+  targetAmount  Decimal   @map("target_amount") @db.Decimal(15, 2)
+  currentAmount Decimal   @default(0) @map("current_amount") @db.Decimal(15, 2)
+  status        CampaignStatus @default(ACTIVE)
+  category      String
+  location      String?
+  startDate     DateTime  @map("start_date")
+  endDate       DateTime? @map("end_date")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  donations     Donation[]
+
+  @@map("campaigns")
+}
+
+model Donor {
+  id          Int       @id @default(autoincrement())
+  phone       String    @unique
+  name        String?
+  isAnonymous Boolean   @default(false) @map("is_anonymous")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  donations   Donation[]
+  sessions    ChatSession[]
+
+  @@map("donors")
+}
+
+model Donation {
+  id             Int      @id @default(autoincrement())
+  donorId        Int      @map("donor_id")
+  campaignId     Int      @map("campaign_id")
+  amount         Decimal  @db.Decimal(15, 2)
+  proofImageUrl  String?  @map("proof_image_url")
+  proofImageData String?  @map("proof_image_data") @db.MediumText
+  status         DonationStatus @default(PENDING)
+  message        String?  @db.Text
+  verifiedAt     DateTime? @map("verified_at")
+  verifiedBy     String?   @map("verified_by")
+  rejectedReason String?   @map("rejected_reason") @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  donor          Donor    @relation(fields: [donorId], references: [id])
+  campaign       Campaign @relation(fields: [campaignId], references: [id])
+
+  @@map("donations")
+}
+
+model ChatSession {
+  id               Int      @id @default(autoincrement())
+  donorId          Int      @map("donor_id")
+  phone            String
+  whatsappAccountId Int?    @map("whatsapp_account_id")
+  step             String   @default("greeting")
+  data             String?  @db.Text
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  donor            Donor              @relation(fields: [donorId], references: [id])
+  whatsappAccount  WhatsAppAccount?   @relation(fields: [whatsappAccountId], references: [id])
+  messages         ChatMessage[]
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        Int      @id @default(autoincrement())
+  sessionId Int      @map("session_id")
+  role      String   // "user" | "assistant"
+  content   String   @db.Text
+  mediaUrl  String?  @map("media_url")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  session   ChatSession @relation(fields: [sessionId], references: [id])
+
+  @@map("chat_messages")
+}
+
+model WhatsAppAccount {
+  id           Int      @id @default(autoincrement())
+  name         String                        // Label, e.g. "Bot Hutan", "Bot Laut"
+  sessionDir   String   @unique @map("session_dir") // e.g. "./whatsapp-session/bot-1"
+  phone        String?                       // Filled after connected
+  isActive     Boolean  @default(true) @map("is_active")
+  // Comma-separated campaign IDs to handle (empty = handle all)
+  campaignIds  String?  @map("campaign_ids") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  sessions     ChatSession[]
+
+  @@map("whatsapp_accounts")
+}
+
+model BotConfig {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("bot_configs")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(VERIFIER)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  VERIFIER
+}
+
+enum CampaignStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  DRAFT
+}
+
+enum DonationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
